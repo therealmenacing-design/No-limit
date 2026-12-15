@@ -1,0 +1,275 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>LIFE SIM - No Limits</title>
+<style>
+* { box-sizing:border-box; }
+body { margin:0; overflow:hidden; background:#8cc9ed; font-family:Arial,sans-serif; }
+canvas { display:block; }
+#hud {
+ position:absolute;top:12px;left:12px;color:white;
+ background:#111c;padding:13px;border-radius:12px;
+ font-weight:bold;line-height:1.8;pointer-events:none;
+}
+#brand { font-size:19px;color:#8df5b1;letter-spacing:2px; }
+#help {
+ position:absolute;top:12px;right:12px;
+ color:white;background:#111b;padding:10px;border-radius:10px;
+ font-size:12px;
+}
+#controls {
+ position:absolute;bottom:20px;left:0;right:0;
+ display:flex;justify-content:space-between;padding:0 20px;
+ pointer-events:none;
+}
+.group { display:flex;gap:12px;align-items:end; }
+.control {
+ pointer-events:auto;width:65px;height:65px;border-radius:18px;
+ border:2px solid #ffffff88;background:#172a42bb;color:white;
+ font-size:23px;font-weight:bold;touch-action:none;
+}
+.control:active { background:#398a66; }
+#message {
+ position:absolute;bottom:115px;left:50%;transform:translateX(-50%);
+ color:white;background:#111b;padding:10px 16px;border-radius:20px;
+ font-size:13px;white-space:nowrap;pointer-events:none;
+}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="brand">LIFE SIM</div>
+ CITY EDITION<br>
+ Money: $<span id="money">0</span><br>
+ Speed: <span id="speed">0</span> MPH<br>
+ <span style="color:#8df5b1">PROTOTYPE 0.1</span>
+</div>
+<div id="help">WASD / ARROWS<br>Drive and explore<br>Collect green cash</div>
+<div id="message">Explore the city and collect money!</div>
+<div id="controls">
+ <div class="group">
+  <button class="control" id="left">◀</button>
+  <button class="control" id="right">▶</button>
+ </div>
+ <div class="group">
+  <button class="control" id="brake">▼</button>
+  <button class="control" id="gas">▲</button>
+ </div>
+</div>
+
+<script type="importmap">
+{
+ "imports": {
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+ }
+}
+</script>
+<script type="module">
+import * as THREE from "three";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x91cbed);
+scene.fog = new THREE.Fog(0x91cbed,180,550);
+
+const camera = new THREE.PerspectiveCamera(
+ 65,innerWidth/innerHeight,0.1,700
+);
+camera.position.set(0,9,15);
+
+const renderer = new THREE.WebGLRenderer({antialias:false});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=false;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x657b58,2));
+const sun = new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(100,150,70);
+scene.add(sun);
+
+const mat = (color) => new THREE.MeshStandardMaterial({color});
+const ground = new THREE.Mesh(
+ new THREE.PlaneGeometry(650,650),mat(0x62a66b)
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-0.1;
+scene.add(ground);
+
+// City roads
+const roadMat=mat(0x30343b);
+const lineMat=mat(0xe8d77d);
+for(let i=-4;i<=4;i++){
+ const p=i*65;
+ const road1=new THREE.Mesh(new THREE.BoxGeometry(13,0.04,650),roadMat);
+ road1.position.set(p,0,0);scene.add(road1);
+ const road2=new THREE.Mesh(new THREE.BoxGeometry(650,0.04,13),roadMat);
+ road2.position.set(0,0,p);scene.add(road2);
+
+ for(let j=-9;j<=9;j++){
+  const stripe1=new THREE.Mesh(new THREE.BoxGeometry(.3,.05,4),lineMat);
+  stripe1.position.set(p,.05,j*30);scene.add(stripe1);
+  const stripe2=new THREE.Mesh(new THREE.BoxGeometry(4,.05,.3),lineMat);
+  stripe2.position.set(j*30,.05,p);scene.add(stripe2);
+ }
+}
+
+// Buildings
+const buildingColors=[0xb6c3d0,0xd4a88b,0x9aafc4,0xd9d6ca,0x879b9c];
+for(let x=-3;x<=3;x++){
+ for(let z=-3;z<=3;z++){
+  if(x===0&&z===0)continue;
+  const bx=x*65+32.5;
+  const bz=z*65+32.5;
+  const count=2+Math.floor(Math.random()*3);
+  for(let k=0;k<count;k++){
+   const w=9+Math.random()*12;
+   const d=9+Math.random()*12;
+   const h=12+Math.random()*45;
+   const b=new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    mat(buildingColors[Math.floor(Math.random()*buildingColors.length)])
+   );
+   b.position.set(bx+(Math.random()-.5)*25,h/2,bz+(Math.random()-.5)*25);
+   scene.add(b);
+  }
+ }
+}
+
+// Player car
+const car=new THREE.Group();
+scene.add(car);
+
+const body=new THREE.Mesh(
+ new THREE.BoxGeometry(2.4,0.85,4.4),mat(0xd92c38)
+);
+body.position.y=1;
+car.add(body);
+
+const cabin=new THREE.Mesh(
+ new THREE.BoxGeometry(1.9,0.9,2.1),
+ new THREE.MeshStandardMaterial({color:0x263b51,roughness:.25})
+);
+cabin.position.set(0,1.75,-.25);
+car.add(cabin);
+
+const wheelGeo=new THREE.CylinderGeometry(.48,.48,.32,12);
+const wheelMat=mat(0x17191c);
+for(const x of [-1.2,1.2]){
+ for(const z of [-1.35,1.35]){
+  const wheel=new THREE.Mesh(wheelGeo,wheelMat);
+  wheel.rotation.z=Math.PI/2;
+  wheel.position.set(x,.5,z);
+  car.add(wheel);
+ }
+}
+car.position.set(0,0,0);
+
+// Collectible cash
+const cash=[];
+for(let i=0;i<35;i++){
+ const coin=new THREE.Mesh(
+  new THREE.TorusGeometry(1,.22,8,16),
+  new THREE.MeshStandardMaterial({color:0x39f28b,emissive:0x0a5428})
+ );
+ const road=-195+Math.floor(Math.random()*7)*65;
+ coin.position.set(road,1.6,-195+Math.random()*390);
+ if(i%2===0)coin.position.set(-195+Math.random()*390,1.6,road);
+ scene.add(coin);
+ cash.push(coin);
+}
+
+let money=0;
+let velocity=0;
+let rotation=0;
+const keys={};
+const buttons={gas:false,brake:false,left:false,right:false};
+
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+function bindButton(id,key){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();buttons[key]=true;
+  el.setPointerCapture(e.pointerId);
+ });
+ const release=()=>buttons[key]=false;
+ el.addEventListener("pointerup",release);
+ el.addEventListener("pointercancel",release);
+ el.addEventListener("lostpointercapture",release);
+}
+bindButton("gas","gas");
+bindButton("brake","brake");
+bindButton("left","left");
+bindButton("right","right");
+
+const clock=new THREE.Clock();
+const targetCamera=new THREE.Vector3();
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+
+ const forward=keys.w||keys.arrowup||buttons.gas;
+ const backward=keys.s||keys.arrowdown||buttons.brake;
+ const left=keys.a||keys.arrowleft||buttons.left;
+ const right=keys.d||keys.arrowright||buttons.right;
+
+ if(forward)velocity=Math.min(velocity+22*dt,38);
+ else if(backward)velocity=Math.max(velocity-30*dt,-13);
+ else velocity*=Math.pow(.94,dt*60);
+
+ if(Math.abs(velocity)>.5){
+  const steering=(left?1:0)-(right?1:0);
+  rotation+=steering*2.0*dt*Math.sign(velocity)*
+    Math.min(1,Math.abs(velocity)/8);
+ }
+ car.rotation.y=rotation;
+
+ car.position.x-=Math.sin(rotation)*velocity*dt;
+ car.position.z-=Math.cos(rotation)*velocity*dt;
+
+ // Keep the car inside the playable city
+ car.position.x=THREE.MathUtils.clamp(car.position.x,-290,290);
+ car.position.z=THREE.MathUtils.clamp(car.position.z,-290,290);
+
+ // Collect cash
+ for(let i=cash.length-1;i>=0;i--){
+  const coin=cash[i];
+  coin.rotation.y+=dt*2;
+  if(coin.position.distanceTo(car.position)<3){
+   scene.remove(coin);
+   cash.splice(i,1);
+   money+=100;
+   document.getElementById("money").textContent=money;
+   document.getElementById("message").textContent="+$100 CASH COLLECTED!";
+  }
+ }
+
+ document.getElementById("speed").textContent=
+  Math.round(Math.abs(velocity)*3);
+
+ // Third-person camera
+ const behind=new THREE.Vector3(
+  Math.sin(rotation)*11,7,
+  Math.cos(rotation)*11
+ );
+ targetCamera.copy(car.position).add(behind);
+ camera.position.lerp(targetCamera,1-Math.pow(.001,dt));
+ camera.lookAt(car.position.x,car.position.y+1,car.position.z);
+
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
